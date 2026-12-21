@@ -19,7 +19,10 @@ function getClassifier(pipeline: any, setStatus: (s: string) => void, forceWasm 
       // Only use WebGPU when an adapter actually exists; otherwise the
       // pipeline loads fine but fails at inference with "no available backend".
       let useWebGPU = false;
-      if (!forceWasm && typeof navigator !== 'undefined' && (navigator as any).gpu) {
+      // Android/iOS WebGPU fails on the 4-bit model's MatMulNBits kernels
+      // (OrtRun Transpose error), so phones always take the WASM path.
+      const isMobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad/i.test(navigator.userAgent);
+      if (!forceWasm && !isMobile && typeof navigator !== 'undefined' && (navigator as any).gpu) {
         try { useWebGPU = !!(await (navigator as any).gpu.requestAdapter()); } catch { useWebGPU = false; }
       }
       if (useWebGPU) {
@@ -97,7 +100,8 @@ export default function DeepfakeDetector() {
 
     } catch (err) {
       console.error('Error:', err);
-      setError(err instanceof Error ? err.message : 'Failed to process image');
+      setError('Detection failed on this device. Please try again, or use a desktop browser.');
+      console.error(err);
     } finally {
       setLoading(false);
       setStatus('');
