@@ -191,13 +191,32 @@ export default function DeepfakeDetector() {
                 <div className="space-y-4">
                   <h3 className="text-xl font-semibold text-[#D5FE52]">Analysis Results</h3>
                   
-                  <div className="bg-black/90 p-4 rounded border border-[#D5FE52]/20">
-                    <div className="overflow-x-auto">
-                      <pre className="text-sm whitespace-pre-wrap break-words text-white  ">
+                  {Array.isArray(result) && result.length > 0 ? (
+                    <div className="space-y-4">
+                      <p className="text-2xl font-bold text-white">
+                        Verdict: {result[0].label === 'Deepfake' ? 'Likely Deepfake' : 'Likely Real'}
+                        {' '}({(result[0].score * 100).toFixed(1)}% confidence)
+                      </p>
+                      {result.map((r: any) => (
+                        <div key={r.label}>
+                          <div className="flex justify-between text-sm text-gray-300 mb-1">
+                            <span>{r.label === 'Realism' ? 'Real' : r.label}</span>
+                            <span>{(r.score * 100).toFixed(1)}%</span>
+                          </div>
+                          <div className="h-2 bg-white/10 rounded">
+                            <div className="h-2 bg-[#D5FE52] rounded" style={{ width: `${Math.round(r.score * 100)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                      <p className="text-xs text-gray-500">Model output is a probability estimate, not proof. Verify important media through other sources.</p>
+                    </div>
+                  ) : (
+                    <div className="bg-black/90 p-4 rounded border border-[#D5FE52]/20">
+                      <pre className="text-sm whitespace-pre-wrap break-words text-white">
                         {JSON.stringify(result, null, 2)}
                       </pre>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             )}

@@ -4,6 +4,9 @@ export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 // Server-side proxy so the Hugging Face token never ships to the browser.
+// Model: ViT fine-tuned for deepfake vs real (labels: Realism / Deepfake),
+// served by the hf-inference provider. The original Hemg model is not
+// supported by any Inference Provider, so it cannot be called this way.
 // Set HF_API_TOKEN (or NEXT_PUBLIC_MODEL_API) in the deployment's env vars.
 export async function POST(req: NextRequest) {
   const token = process.env.HF_API_TOKEN || process.env.NEXT_PUBLIC_MODEL_API;
@@ -20,7 +23,7 @@ export async function POST(req: NextRequest) {
   }
 
   const upstream = await fetch(
-    'https://router.huggingface.co/hf-inference/models/Hemg/Deepfake-Detection',
+    'https://router.huggingface.co/hf-inference/models/prithivMLmods/Deep-Fake-Detector-v2-Model',
     {
       method: 'POST',
       headers: {
