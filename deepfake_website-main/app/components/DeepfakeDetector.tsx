@@ -5,12 +5,43 @@ import Image from 'next/image';
 import Link from 'next/link'
 import { MdKeyboardBackspace } from "react-icons/md";
 
+
+// Cache the pipeline so the model loads once per page session.
+let classifierPromise: Promise<any> | null = null;
+function getClassifier(pipeline: any, setStatus: (s: string) => void) {
+  if (!classifierPromise) {
+    const progress = (p: any) => {
+      if (p?.status === 'progress' && p?.file?.endsWith('.onnx')) {
+        setStatus(`Downloading model... ${Math.round(p.progress || 0)}%`);
+      }
+    };
+    classifierPromise = (async () => {
+      try {
+        return await pipeline(
+          'image-classification',
+          'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
+          { dtype: 'q4f16', device: 'webgpu', progress_callback: progress },
+        );
+      } catch {
+        // WebGPU unavailable (older browser/device): fall back to WASM.
+        return pipeline(
+          'image-classification',
+          'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
+          { dtype: 'q8', device: 'wasm', progress_callback: progress },
+        );
+      }
+    })().catch((e) => { classifierPromise = null; throw e; });
+  }
+  return classifierPromise;
+}
+
 export default function DeepfakeDetector() {
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
   const [preview, setPreview] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>('');
   const [result, setResult] = useState<any>(null);
+  const [status, setStatus] = useState<string>('');
 
   const handleImageChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -38,40 +69,23 @@ export default function DeepfakeDetector() {
     setResult(null);
 
     try {
-      
-      const imageBuffer = await selectedImage.arrayBuffer();
-
-      const response = await fetch('/api/detect', {
-        method: 'POST',
-        headers: {
-          'Content-Type': selectedImage.type || 'application/octet-stream',
-        },
-        body: new Uint8Array(imageBuffer),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error('API Error:', {
-          status: response.status,
-          statusText: response.statusText,
-          error: errorText
-        });
-        let serverMessage = '';
-        try { serverMessage = JSON.parse(errorText)?.error || ''; } catch {}
-        throw new Error(serverMessage || (response.status === 503
-          ? 'Model is loading. Please try again in a few seconds.'
-          : `API Error: ${response.status}`));
-      }
-
-      const data = await response.json();
-      console.log('Complete API Response:', data);
-      setResult(data); 
+      // Run the model in the browser (Transformers.js + ONNX): no API key,
+      // no server cost, and the image never leaves the user's device.
+      // First run downloads the quantized model (~50 MB), then it is cached.
+      setStatus('Loading model (first time downloads ~50 MB, then cached)...');
+      const { pipeline } = await import('@huggingface/transformers');
+      const classifier = await getClassifier(pipeline, setStatus);
+      setStatus('Analyzing image on your device...');
+      const output = await classifier(URL.createObjectURL(selectedImage));
+      setResult(output);
+      setStatus('');
 
     } catch (err) {
       console.error('Error:', err);
       setError(err instanceof Error ? err.message : 'Failed to process image');
     } finally {
       setLoading(false);
+      setStatus('');
     }
   }, [selectedImage]);
 
@@ -179,7 +193,7 @@ export default function DeepfakeDetector() {
                       d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                     />
                   </svg>
-                  Processing...
+                  {status || 'Processing...'}
                 </div>
               ) : (
                 'Detect the image'
