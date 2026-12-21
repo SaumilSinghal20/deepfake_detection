@@ -8,7 +8,7 @@ import { MdKeyboardBackspace } from "react-icons/md";
 
 // Cache the pipeline so the model loads once per page session.
 let classifierPromise: Promise<any> | null = null;
-function getClassifier(pipeline: any, setStatus: (s: string) => void) {
+function getClassifier(pipeline: any, setStatus: (s: string) => void, forceWasm = false) {
   if (!classifierPromise) {
     const progress = (p: any) => {
       if (p?.status === 'progress' && p?.file?.endsWith('.onnx')) {
@@ -16,20 +16,26 @@ function getClassifier(pipeline: any, setStatus: (s: string) => void) {
       }
     };
     classifierPromise = (async () => {
-      try {
-        return await pipeline(
-          'image-classification',
-          'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
-          { dtype: 'q4f16', device: 'webgpu', progress_callback: progress },
-        );
-      } catch {
-        // WebGPU unavailable (older browser/device): fall back to WASM.
-        return pipeline(
-          'image-classification',
-          'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
-          { dtype: 'q8', device: 'wasm', progress_callback: progress },
-        );
+      // Only use WebGPU when an adapter actually exists; otherwise the
+      // pipeline loads fine but fails at inference with "no available backend".
+      let useWebGPU = false;
+      if (!forceWasm && typeof navigator !== 'undefined' && (navigator as any).gpu) {
+        try { useWebGPU = !!(await (navigator as any).gpu.requestAdapter()); } catch { useWebGPU = false; }
       }
+      if (useWebGPU) {
+        try {
+          return await pipeline(
+            'image-classification',
+            'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
+            { dtype: 'q4f16', device: 'webgpu', progress_callback: progress },
+          );
+        } catch { /* fall through to WASM */ }
+      }
+      return pipeline(
+        'image-classification',
+        'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
+        { dtype: 'q8', device: 'wasm', progress_callback: progress },
+      );
     })().catch((e) => { classifierPromise = null; throw e; });
   }
   return classifierPromise;
@@ -74,9 +80,18 @@ export default function DeepfakeDetector() {
       // First run downloads the quantized model (~50 MB), then it is cached.
       setStatus('Loading model (first time downloads ~50 MB, then cached)...');
       const { pipeline } = await import('@huggingface/transformers');
-      const classifier = await getClassifier(pipeline, setStatus);
+      let classifier = await getClassifier(pipeline, setStatus);
       setStatus('Analyzing image on your device...');
-      const output = await classifier(URL.createObjectURL(selectedImage));
+      let output;
+      try {
+        output = await classifier(URL.createObjectURL(selectedImage));
+      } catch (inferenceError) {
+        // GPU backend failed at inference time: rebuild on WASM and retry once.
+        classifierPromise = null;
+        setStatus('GPU unavailable, switching to CPU (WASM)...');
+        classifier = await getClassifier(pipeline, setStatus, true);
+        output = await classifier(URL.createObjectURL(selectedImage));
+      }
       setResult(output);
       setStatus('');
 
