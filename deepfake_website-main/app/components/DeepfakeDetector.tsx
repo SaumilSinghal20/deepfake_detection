@@ -6,6 +6,13 @@ import Link from 'next/link'
 import { MdKeyboardBackspace } from "react-icons/md";
 
 
+
+function verdictLabel(label: string) {
+  if (label === 'Artificial') return 'AI-generated';
+  if (label === 'Real' || label === 'Realism') return 'Real';
+  return 'Deepfake';
+}
+
 // Cache the pipeline so the model loads once per page session.
 let classifierPromise: Promise<any> | null = null;
 function getClassifier(pipeline: any, setStatus: (s: string) => void, forceWasm = false) {
@@ -29,14 +36,14 @@ function getClassifier(pipeline: any, setStatus: (s: string) => void, forceWasm 
         try {
           return await pipeline(
             'image-classification',
-            'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
+            'prithivMLmods/AI-vs-Deepfake-vs-Real-ONNX',
             { dtype: 'q4f16', device: 'webgpu', progress_callback: progress },
           );
         } catch { /* fall through to WASM */ }
       }
       return pipeline(
         'image-classification',
-        'onnx-community/Deep-Fake-Detector-v2-Model-ONNX',
+        'prithivMLmods/AI-vs-Deepfake-vs-Real-ONNX',
         { dtype: 'q8', device: 'wasm', progress_callback: progress },
       );
     })().catch((e) => { classifierPromise = null; throw e; });
@@ -227,13 +234,18 @@ export default function DeepfakeDetector() {
                   {Array.isArray(result) && result.length > 0 ? (
                     <div className="space-y-4">
                       <p className="text-2xl font-bold text-white">
-                        Verdict: {result[0].label === 'Deepfake' ? 'Likely Deepfake' : 'Likely Real'}
+                        {result[0].score < 0.6
+                          ? `Uncertain — leaning ${verdictLabel(result[0].label)}`
+                          : `Verdict: Likely ${verdictLabel(result[0].label)}`}
                         {' '}({(result[0].score * 100).toFixed(1)}% confidence)
                       </p>
+                      {result[0].score < 0.6 && (
+                        <p className="text-sm text-yellow-300">Low confidence: this image is ambiguous for the model (common with photos of printed photos, heavy compression, or posters). Treat the result as inconclusive.</p>
+                      )}
                       {result.map((r: any) => (
                         <div key={r.label}>
                           <div className="flex justify-between text-sm text-gray-300 mb-1">
-                            <span>{r.label === 'Realism' ? 'Real' : r.label}</span>
+                            <span>{r.label === 'Artificial' ? 'AI-generated' : r.label}</span>
                             <span>{(r.score * 100).toFixed(1)}%</span>
                           </div>
                           <div className="h-2 bg-white/10 rounded">
