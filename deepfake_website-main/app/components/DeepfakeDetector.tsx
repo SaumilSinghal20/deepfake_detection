@@ -41,11 +41,10 @@ export default function DeepfakeDetector() {
       
       const imageBuffer = await selectedImage.arrayBuffer();
 
-      const response = await fetch('https://api-inference.huggingface.co/models/Hemg/Deepfake-Detection', {
+      const response = await fetch('/api/detect', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${process.env.NEXT_PUBLIC_MODEL_API}`,
-          'Content-Type': 'application/json',
+          'Content-Type': selectedImage.type || 'application/octet-stream',
         },
         body: new Uint8Array(imageBuffer),
       });
@@ -57,9 +56,11 @@ export default function DeepfakeDetector() {
           statusText: response.statusText,
           error: errorText
         });
-        throw new Error(response.status === 503 
+        let serverMessage = '';
+        try { serverMessage = JSON.parse(errorText)?.error || ''; } catch {}
+        throw new Error(serverMessage || (response.status === 503
           ? 'Model is loading. Please try again in a few seconds.'
-          : `API Error: ${response.status}`);
+          : `API Error: ${response.status}`));
       }
 
       const data = await response.json();

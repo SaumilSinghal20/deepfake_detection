@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, use } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
@@ -55,13 +55,11 @@ const blogPosts: BlogPost[] = [
     ];
 
 interface PageProps {
-  params: {
-    id: string;
-  };
-  searchParams: { [key: string]: string | string[] | undefined };
+  params: Promise<{ id: string }>;
 }
 
-export default function BlogPostPage({ params }: PageProps) {
+export default function BlogPostPage({ params: paramsPromise }: PageProps) {
+        const params = use(paramsPromise);
         const [scrolled, setScrolled] = useState(false);
         const [post, setPost] = useState<BlogPost | null>(null);
       
